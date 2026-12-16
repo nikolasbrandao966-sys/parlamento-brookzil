@@ -34,7 +34,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const parsed = parsePositiveInt(id);
-  const proposal = parsed ? getProposal(parsed) : undefined;
+  const proposal = parsed ? await getProposal(parsed) : undefined;
   if (!proposal || proposal.status === "RASCUNHO") return { title: "Proposição" };
   return { title: `${proposal.type} ${proposal.number}/${proposal.year} — ${proposal.title}` };
 }
@@ -223,7 +223,7 @@ export default async function ProposalDetailPage({
   const proposalId = parsePositiveInt(rawId);
   if (!proposalId) notFound();
 
-  const proposal = getProposal(proposalId);
+  const proposal = await getProposal(proposalId);
   if (!proposal) notFound();
 
   const user = await getCurrentUser();
@@ -245,11 +245,11 @@ export default async function ProposalDetailPage({
   const houseInfo = HOUSE_INFO[proposal.current_house];
   const originInfo = HOUSE_INFO[proposal.origin_house];
 
-  const tally = isDraft ? null : getTally(proposal.id, proposal.current_house, proposal.type);
+  const tally = isDraft ? null : await getTally(proposal.id, proposal.current_house, proposal.type);
   const userVote = user && tally ? tally.votes.find((vote) => vote.user_id === user.id)?.choice ?? null : null;
   const eligible = Boolean(user && isEligibleVoter(user.role, proposal.current_house));
   const canVote = isVoting && eligible;
-  const userIsChair = Boolean(user && !isDraft && isHouseChair(user.id, proposal.current_house));
+  const userIsChair = Boolean(user && !isDraft && (await isHouseChair(user.id, proposal.current_house)));
   const voterRolePlural = houseInfo.rolePlural;
 
   const timeline = buildTimeline(proposal);

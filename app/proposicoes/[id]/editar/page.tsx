@@ -28,7 +28,7 @@ export default async function EditProposalPage({
   const proposalId = parsePositiveInt(rawId);
   if (!proposalId) notFound();
 
-  const proposal = getProposal(proposalId);
+  const proposal = await getProposal(proposalId);
   if (!proposal) notFound();
 
   const user = await getCurrentUser();
