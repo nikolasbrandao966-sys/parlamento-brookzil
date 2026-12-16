@@ -1271,10 +1271,3 @@ ol {
   min-height: 350px;
   line-height: 1.72;
 }
-
-.select-sm,
-.input.select-sm {
-  padding-top: 8px;
-  padding-bottom: 8px;
-  font-size: 0.84rem;
-}
