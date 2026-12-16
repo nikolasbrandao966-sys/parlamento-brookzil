@@ -3,22 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { login } from "@/app/actions/auth";
-import { DEMO_ACCOUNTS } from "@/lib/constants";
 import { Icon } from "./Icon";
 
 export function LoginForm({ initialEmail = "", next = "/painel" }: { initialEmail?: string; next?: string }) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
-  const [filled, setFilled] = useState("");
-
-  const fillDemo = (accountEmail: string, accountPassword: string) => {
-    setEmail(accountEmail);
-    setPassword(accountPassword);
-    setFilled(accountEmail);
-  };
 
   return (
-    <div className="auth-wrap">
+    <div className="auth-wrap auth-wrap--single">
       <section className="card auth-card">
         <span className="eyebrow">Acesso parlamentar</span>
         <h1 className="auth-title">Entre no Parlamento</h1>
@@ -65,39 +57,6 @@ export function LoginForm({ initialEmail = "", next = "/painel" }: { initialEmai
           Ainda não tem conta? <Link href="/registro">Solicite sua filiação parlamentar</Link>.
         </p>
       </section>
-
-      <aside className="demo-panel">
-        <span className="eyebrow eyebrow-light">Ambiente de demonstração</span>
-        <h2>Contas para testar</h2>
-        <p className="demo-lead">
-          Clique em <strong>Preencher</strong> para carregar o acesso e depois entre. Todas as contas
-          parlamentares de teste usam a senha <code>demo1234</code>.
-        </p>
-        <ul className="demo-list">
-          {DEMO_ACCOUNTS.map((account) => (
-            <li key={account.email} className="demo-account">
-              <div className="demo-account-info">
-                <strong>{account.label}</strong>
-                <span>{account.description}</span>
-                <code>
-                  {account.email} · {account.password}
-                </code>
-              </div>
-              <button
-                type="button"
-                className={`btn btn-sm ${filled === account.email ? "btn-gold" : "btn-outline-light"}`}
-                onClick={() => fillDemo(account.email, account.password)}
-              >
-                {filled === account.email ? "Preenchido" : "Preencher"}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="demo-note">
-          Dica: depois de entrar, altere sua senha no Painel. O administrador aprova contas pendentes
-          em <strong>Admin</strong>.
-        </p>
-      </aside>
     </div>
   );
 }
