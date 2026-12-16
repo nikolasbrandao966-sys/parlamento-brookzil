@@ -42,7 +42,7 @@ export default async function ProposalsPage({ searchParams }: { searchParams: Se
       ? (statusRaw as ProposalStatus)
       : null;
 
-  const proposals = listProposals({ house, type, status, q, limit: 100 });
+  const proposals = await listProposals({ house, type, status, q, limit: 100 });
   const hasFilters = Boolean(house || type || status || q);
   const canPropose = Boolean(user && user.role !== "ADMIN");
 
