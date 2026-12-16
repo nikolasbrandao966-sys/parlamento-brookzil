@@ -1,9 +1,9 @@
 import type { DbApi } from "./db";
 import { hashPassword } from "./security";
 
-export function seedDatabase(api: DbApi): void {
+export async function seedDatabase(api: DbApi): Promise<void> {
   const now = new Date().toISOString();
-  api.run(
+  await api.run(
     `INSERT INTO users (name, email, password_hash, role, state, bio, status, created_at, approved_at)
      VALUES (?, ?, ?, 'ADMIN', ?, ?, 'ATIVO', ?, ?)`,
     "Nikolas",
@@ -14,5 +14,5 @@ export function seedDatabase(api: DbApi): void {
     now,
     now,
   );
-  api.run("INSERT INTO meta (key, value) VALUES ('seeded', '1')");
+  await api.run("INSERT INTO meta (key, value) VALUES ('seeded', '1')");
 }
