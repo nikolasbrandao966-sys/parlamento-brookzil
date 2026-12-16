@@ -21,7 +21,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Sea
   if (user) redirect("/painel");
 
   const sp = await searchParams;
-  const parties = listParties();
+  const parties = await listParties();
   const defaultRole = first(sp.cargo) ?? "";
   const defaultParty = first(sp.partido) ?? "";
   const defaultUf = first(sp.uf) ?? "";
