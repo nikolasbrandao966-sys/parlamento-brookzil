@@ -123,7 +123,7 @@ export function pluralize(count: number, singular: string, plural: string): stri
 }
 
 export function truncate(text: string, maxLength: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
+  const clean = text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
   if (clean.length <= maxLength) return clean;
   return `${clean.slice(0, maxLength - 1).trimEnd()}…`;
 }

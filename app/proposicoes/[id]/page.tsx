@@ -24,6 +24,7 @@ import {
   housePlace,
 } from "@/lib/constants";
 import { getProposal, type ProposalRow } from "@/lib/data";
+import { RichInline } from "@/components/RichText";
 import { formatDateTime, parsePositiveInt } from "@/lib/format";
 import { getTally, isEligibleVoter, isHouseChair } from "@/lib/legislative";
 
@@ -206,7 +207,9 @@ function Paragraphs({ text }: { text: string }) {
   return (
     <div className="article-text">
       {text.split(/\n{2,}/).map((paragraph, index) => (
-        <p key={index}>{paragraph}</p>
+        <p key={index}>
+          <RichInline text={paragraph} />
+        </p>
       ))}
     </div>
   );
@@ -288,7 +291,9 @@ export default async function ProposalDetailPage({
             {isDraft && <span className="badge tone-neutral">Visível apenas para você</span>}
           </div>
           <h1>{proposal.title}</h1>
-          <p className="proposal-banner-summary">{proposal.summary}</p>
+          <p className="proposal-banner-summary">
+            <RichInline text={proposal.summary} />
+          </p>
         </div>
       </section>
 
