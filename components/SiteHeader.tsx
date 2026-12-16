@@ -112,7 +112,7 @@ export function SiteHeader({ user }: { user: SessionUser | null }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`nav-link${isActive(pathname, item.href) ? " active" : ""}`}
+                    className={`mobile-link${isActive(pathname, item.href) ? " active" : ""}`}
                     onClick={close}
                   >
                     {item.label}
