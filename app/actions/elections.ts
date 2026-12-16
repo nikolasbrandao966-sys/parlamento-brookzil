@@ -45,7 +45,7 @@ export async function createElection(formData: FormData): Promise<void> {
 
   if (!isHouse(houseRaw)) redirectWithError("/eleicoes", "Selecione uma casa legislativa válida.");
   const house = houseRaw as House;
-  if (!canManageElections(user.role, user.id, house)) {
+  if (!(await canManageElections(user.role, user.id, house))) {
     redirectWithError(
       "/eleicoes",
       "Somente o administrador ou o Presidente/Vice-Presidente da casa podem convocar uma eleição.",
@@ -57,7 +57,7 @@ export async function createElection(formData: FormData): Promise<void> {
   if (description.length > 700) {
     redirectWithError("/eleicoes", "A descrição deve ter no máximo 700 caracteres.");
   }
-  if (getOpenElectionForHouse(house)) {
+  if (await getOpenElectionForHouse(house)) {
     redirectWithError(electionsPath(house), `Já existe uma eleição aberta para a ${HOUSE_INFO[house].shortName}. Encerre-a antes de convocar outra.`);
   }
 
@@ -71,7 +71,7 @@ export async function createElection(formData: FormData): Promise<void> {
   }
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     "INSERT INTO elections (house, title, description, status, created_by, created_at, closes_at) VALUES (?, ?, ?, 'ABERTA', ?, ?, ?)",
     house,
     title,
@@ -92,7 +92,7 @@ export async function registerCandidacy(formData: FormData): Promise<void> {
   const electionId = parsePositiveInt(formText(formData, "electionId"));
   const positionRaw = formText(formData, "position");
   const slogan = formText(formData, "slogan");
-  const election = electionId ? getElectionById(electionId) : undefined;
+  const election = electionId ? await getElectionById(electionId) : undefined;
   const fallback = election ? electionsPath(election.house) : "/eleicoes";
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
 
@@ -107,11 +107,11 @@ export async function registerCandidacy(formData: FormData): Promise<void> {
   if (!isPosition(positionRaw)) redirectWithError(redirectTo, "Selecione um cargo válido da Mesa Diretora.");
   if (slogan.length > 140) redirectWithError(redirectTo, "O slogan deve ter no máximo 140 caracteres.");
 
-  if (getCandidacyByUser(election!.id, user.id)) {
+  if (await getCandidacyByUser(election!.id, user.id)) {
     redirectWithError(redirectTo, "Você já é candidato(a) nesta eleição. Só é permitida uma candidatura por eleição.");
   }
 
-  run(
+  await run(
     "INSERT INTO candidacies (election_id, user_id, position, slogan, created_at) VALUES (?, ?, ?, ?, ?)",
     election!.id,
     user.id,
@@ -133,7 +133,7 @@ export async function withdrawCandidacy(formData: FormData): Promise<void> {
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
 
   if (!candidacyId) redirectWithError(redirectTo, "Candidatura inválida.");
-  const candidacy = get<{
+  const candidacy = await get<{
     id: number;
     election_id: number;
     user_id: number;
@@ -148,7 +148,7 @@ export async function withdrawCandidacy(formData: FormData): Promise<void> {
   if (!candidacy || candidacy.user_id !== user.id) redirectWithError(redirectTo, "Candidatura não encontrada.");
   if (candidacy!.election_status !== "ABERTA") redirectWithError(redirectTo, "Esta eleição já foi encerrada.");
 
-  const votes = get<{ total: number }>(
+  const votes = await get<{ total: number }>(
     "SELECT COUNT(*) AS total FROM election_votes WHERE candidacy_id = ?",
     candidacy!.id,
   );
@@ -159,7 +159,7 @@ export async function withdrawCandidacy(formData: FormData): Promise<void> {
     );
   }
 
-  run("DELETE FROM candidacies WHERE id = ? AND user_id = ?", candidacy!.id, user.id);
+  await run("DELETE FROM candidacies WHERE id = ? AND user_id = ?", candidacy!.id, user.id);
   redirectWithSuccess(redirectTo, "Candidatura retirada.");
 }
 
@@ -168,7 +168,7 @@ export async function voteElection(formData: FormData): Promise<void> {
   const electionId = parsePositiveInt(formText(formData, "electionId"));
   const positionRaw = formText(formData, "position");
   const candidacyId = parsePositiveInt(formText(formData, "candidacyId"));
-  const election = electionId ? getElectionById(electionId) : undefined;
+  const election = electionId ? await getElectionById(electionId) : undefined;
   const fallback = election ? electionsPath(election.house) : "/eleicoes";
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
 
@@ -183,7 +183,7 @@ export async function voteElection(formData: FormData): Promise<void> {
   if (!isPosition(positionRaw)) redirectWithError(redirectTo, "Cargo inválido.");
   if (!candidacyId) redirectWithError(redirectTo, "Selecione um candidato antes de votar.");
 
-  const candidacy = get<{ id: number; name: string }>(
+  const candidacy = await get<{ id: number; name: string }>(
     `SELECT c.id, u.name FROM candidacies c JOIN users u ON u.id = c.user_id
      WHERE c.id = ? AND c.election_id = ? AND c.position = ?`,
     candidacyId!,
@@ -193,7 +193,7 @@ export async function voteElection(formData: FormData): Promise<void> {
   if (!candidacy) redirectWithError(redirectTo, "A candidatura escolhida não existe nesta eleição.");
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     `INSERT INTO election_votes (election_id, position, voter_id, candidacy_id, created_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(election_id, position, voter_id) DO UPDATE SET
@@ -216,12 +216,12 @@ export async function closeElection(formData: FormData): Promise<void> {
   const user = await requireUser("/eleicoes");
   const electionId = parsePositiveInt(formText(formData, "electionId"));
   if (!electionId) redirectWithError("/eleicoes", "Eleição inválida.");
-  const election = getElectionById(electionId!);
+  const election = await getElectionById(electionId!);
   if (!election) redirectWithError("/eleicoes", "Eleição não encontrada.");
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), electionsPath(election!.house));
 
   if (election!.status !== "ABERTA") redirectWithError(redirectTo, "Esta eleição já foi encerrada.");
-  if (!canManageElections(user.role, user.id, election!.house)) {
+  if (!(await canManageElections(user.role, user.id, election!.house))) {
     redirectWithError(
       redirectTo,
       `Somente o administrador ou o Presidente/Vice-Presidente ${houseOf(HOUSE_INFO[election!.house].shortName)} podem encerrar esta eleição.`,
@@ -231,18 +231,18 @@ export async function closeElection(formData: FormData): Promise<void> {
   let message: string | null = null;
   let failure: string | null = null;
   try {
-    const elected = transaction(() => {
-      const candidates = listElectionCandidates(election!.id);
+    const elected = await transaction(async () => {
+      const candidates = await listElectionCandidates(election!.id);
       const nowIso = new Date().toISOString();
 
-      run("UPDATE mesa_membros SET active = 0, ended_at = ? WHERE house = ? AND active = 1", nowIso, election!.house);
+      await run("UPDATE mesa_membros SET active = 0, ended_at = ? WHERE house = ? AND active = 1", nowIso, election!.house);
 
       const winners: CandidateRow[] = [];
       for (const position of POSITIONS) {
         // Candidates are sorted by votes DESC, then oldest candidacy first (tie-break).
         const winner = candidates.find((candidate) => candidate.position === position && candidate.votes > 0);
         if (!winner) continue;
-        run(
+        await run(
           "INSERT INTO mesa_membros (house, position, user_id, election_id, started_at, active) VALUES (?, ?, ?, ?, ?, 1)",
           election!.house,
           position,
@@ -253,7 +253,7 @@ export async function closeElection(formData: FormData): Promise<void> {
         winners.push(winner);
       }
 
-      run("UPDATE elections SET status = 'ENCERRADA', closed_at = ? WHERE id = ? AND status = 'ABERTA'", nowIso, election!.id);
+      await run("UPDATE elections SET status = 'ENCERRADA', closed_at = ? WHERE id = ? AND status = 'ABERTA'", nowIso, election!.id);
       return winners;
     });
 
@@ -267,3 +267,4 @@ export async function closeElection(formData: FormData): Promise<void> {
   if (failure) redirectWithError(redirectTo, failure);
   redirectWithSuccess(redirectTo, message ?? "Eleição encerrada.");
 }
+

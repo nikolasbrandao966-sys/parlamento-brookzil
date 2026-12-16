@@ -34,7 +34,7 @@ export async function login(formData: FormData): Promise<void> {
     failLogin("Informe seu e-mail e sua senha.", email, "");
   }
 
-  const user = get<{ id: number; password_hash: string; status: UserStatus }>(
+  const user = await get<{ id: number; password_hash: string; status: UserStatus }>(
     "SELECT id, password_hash, status FROM users WHERE email = ?",
     email,
   );
@@ -97,16 +97,16 @@ export async function register(formData: FormData): Promise<void> {
   let partyId: number | null = null;
   if (partyIdRaw) {
     const parsed = parsePositiveInt(partyIdRaw);
-    const party = parsed ? get<{ id: number }>("SELECT id FROM parties WHERE id = ?", parsed) : undefined;
+    const party = parsed ? await get<{ id: number }>("SELECT id FROM parties WHERE id = ?", parsed) : undefined;
     if (!party) fail("O partido selecionado não existe.");
     partyId = party!.id;
   }
 
-  const existing = get<{ id: number }>("SELECT id FROM users WHERE email = ?", email);
+  const existing = await get<{ id: number }>("SELECT id FROM users WHERE email = ?", email);
   if (existing) fail("Já existe uma conta cadastrada com este e-mail.");
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     `INSERT INTO users (name, email, password_hash, role, party_id, requested_party_id, state, bio, status, created_at)
      VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'PENDENTE', ?)`,
     name,
@@ -148,11 +148,11 @@ export async function changePassword(formData: FormData): Promise<void> {
   if (newPassword !== confirm) fail("A confirmação da nova senha não coincide.");
   if (newPassword === currentPassword) fail("A nova senha deve ser diferente da senha atual.");
 
-  const row = get<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = ?", user.id);
+  const row = await get<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = ?", user.id);
   if (!row || !verifyPassword(currentPassword, row.password_hash)) {
     fail("A senha atual está incorreta.");
   }
 
-  run("UPDATE users SET password_hash = ? WHERE id = ?", hashPassword(newPassword), user.id);
+  await run("UPDATE users SET password_hash = ? WHERE id = ?", hashPassword(newPassword), user.id);
   redirect("/painel?sucesso=Senha%20alterada%20com%20sucesso.#senha");
 }

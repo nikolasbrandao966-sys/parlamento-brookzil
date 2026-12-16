@@ -70,7 +70,7 @@ export async function createProposal(formData: FormData): Promise<void> {
   if (!originHouse) redirectWithError("/proposicoes/nova", "Seu cargo não permite apresentar proposições.");
 
   const year = brasiliaYear();
-  const highest = get<{ max_number: number | null }>(
+  const highest = await get<{ max_number: number | null }>(
     "SELECT MAX(number) AS max_number FROM proposals WHERE type = ? AND year = ?",
     type,
     year,
@@ -79,7 +79,7 @@ export async function createProposal(formData: FormData): Promise<void> {
   const nowIso = new Date().toISOString();
   const status = intent === "PROTOCOLAR" ? "PROTOCOLADO" : "RASCUNHO";
 
-  const result = run(
+  const result = await run(
     `INSERT INTO proposals
        (type, number, year, title, summary, text, justification, author_id, origin_house, current_house, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -112,7 +112,7 @@ export async function updateProposal(formData: FormData): Promise<void> {
   const user = await requireParliamentarian("/painel");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/painel", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/painel", "Proposição não encontrada.");
   const editPath = `/proposicoes/${proposal!.id}/editar`;
   if (proposal!.author_id !== user.id) redirectWithError(`/proposicoes/${proposal!.id}`, "Somente o autor pode editar esta proposição.");
@@ -130,7 +130,7 @@ export async function updateProposal(formData: FormData): Promise<void> {
 
   const nowIso = new Date().toISOString();
   const status = intent === "PROTOCOLAR" ? "PROTOCOLADO" : "RASCUNHO";
-  run(
+  await run(
     "UPDATE proposals SET title = ?, summary = ?, text = ?, justification = ?, status = ?, updated_at = ? WHERE id = ? AND author_id = ? AND status = 'RASCUNHO'",
     title,
     summary,
@@ -152,7 +152,7 @@ export async function submitDraft(formData: FormData): Promise<void> {
   const user = await requireParliamentarian("/painel");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/painel", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/painel", "Proposição não encontrada.");
   const detailPath = `/proposicoes/${proposal!.id}`;
   if (proposal!.author_id !== user.id) redirectWithError(detailPath, "Somente o autor pode protocolar esta proposição.");
@@ -170,7 +170,7 @@ export async function submitDraft(formData: FormData): Promise<void> {
   }
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     "UPDATE proposals SET status = 'PROTOCOLADO', updated_at = ? WHERE id = ? AND author_id = ? AND status = 'RASCUNHO'",
     nowIso,
     proposal!.id,
@@ -183,13 +183,13 @@ export async function deleteDraft(formData: FormData): Promise<void> {
   const user = await requireParliamentarian("/painel");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/painel", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/painel", "Proposição não encontrada.");
   if (proposal!.author_id !== user.id || proposal!.status !== "RASCUNHO") {
     redirectWithError(`/proposicoes/${proposal!.id}`, "Somente o autor pode excluir um rascunho.");
   }
 
-  run("DELETE FROM proposals WHERE id = ? AND author_id = ? AND status = 'RASCUNHO'", proposal!.id, user.id);
+  await run("DELETE FROM proposals WHERE id = ? AND author_id = ? AND status = 'RASCUNHO'", proposal!.id, user.id);
   redirectWithSuccess("/painel", "Rascunho excluído.");
 }
 
@@ -197,7 +197,7 @@ export async function castVote(formData: FormData): Promise<void> {
   const user = await requireUser("/proposicoes");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/proposicoes", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/proposicoes", "Proposição não encontrada.");
 
   const detailPath = `/proposicoes/${proposal!.id}`;
@@ -220,7 +220,7 @@ export async function castVote(formData: FormData): Promise<void> {
   }
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     `INSERT INTO votes (proposal_id, user_id, house, choice, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(proposal_id, user_id) DO UPDATE SET
@@ -237,3 +237,4 @@ export async function castVote(formData: FormData): Promise<void> {
 
   redirectWithSuccess(redirectTo, `Voto "${VOTE_INFO[choice].label}" registrado. Você pode alterar seu voto enquanto a votação estiver aberta.`);
 }
+

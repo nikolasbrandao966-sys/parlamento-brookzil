@@ -16,11 +16,11 @@ export async function scheduleProposal(formData: FormData): Promise<void> {
   const user = await requireUser("/plenario");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/plenario", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/plenario", "Proposição não encontrada.");
 
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), plenarioFallback(proposal!.current_house));
-  if (!isHouseChair(user.id, proposal!.current_house)) {
+  if (!(await isHouseChair(user.id, proposal!.current_house))) {
     redirectWithError(
       redirectTo,
       `Somente o Presidente ou o Vice-Presidente da ${plenarioHouseName(proposal!.current_house)} podem incluir itens na pauta.`,
@@ -33,14 +33,14 @@ export async function scheduleProposal(formData: FormData): Promise<void> {
   const pautaAt = parseDateTimeLocal(formText(formData, "pautaAt"));
   if (!pautaAt) redirectWithError(redirectTo, "Informe uma data e hora válidas para a sessão.");
 
-  const orderRow = get<{ max_order: number | null }>(
+  const orderRow = await get<{ max_order: number | null }>(
     "SELECT MAX(pauta_order) AS max_order FROM proposals WHERE current_house = ? AND status IN ('EM_PAUTA', 'EM_VOTACAO')",
     proposal!.current_house,
   );
   const nextOrder = (orderRow?.max_order ?? 0) + 1;
   const nowIso = new Date().toISOString();
 
-  run(
+  await run(
     "UPDATE proposals SET status = 'EM_PAUTA', pauta_at = ?, pauta_order = ?, updated_at = ? WHERE id = ? AND status = 'PROTOCOLADO'",
     pautaAt,
     nextOrder,
@@ -67,18 +67,18 @@ export async function unscheduleProposal(formData: FormData): Promise<void> {
   const user = await requireUser("/plenario");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/plenario", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/plenario", "Proposição não encontrada.");
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), plenarioFallback(proposal!.current_house));
 
-  if (!isHouseChair(user.id, proposal!.current_house)) {
+  if (!(await isHouseChair(user.id, proposal!.current_house))) {
     redirectWithError(redirectTo, "Somente o Presidente ou o Vice-Presidente da casa podem retirar itens da pauta.");
   }
   if (proposal!.status !== "EM_PAUTA") {
     redirectWithError(redirectTo, "Somente itens em pauta, ainda sem votação aberta, podem ser retirados.");
   }
 
-  run(
+  await run(
     "UPDATE proposals SET status = 'PROTOCOLADO', pauta_at = NULL, pauta_order = NULL, updated_at = ? WHERE id = ? AND status = 'EM_PAUTA'",
     new Date().toISOString(),
     proposal!.id,
@@ -90,11 +90,11 @@ export async function openVoting(formData: FormData): Promise<void> {
   const user = await requireUser("/plenario");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/plenario", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/plenario", "Proposição não encontrada.");
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), plenarioFallback(proposal!.current_house));
 
-  if (!isHouseChair(user.id, proposal!.current_house)) {
+  if (!(await isHouseChair(user.id, proposal!.current_house))) {
     redirectWithError(redirectTo, "Somente o Presidente ou o Vice-Presidente da casa podem abrir a votação.");
   }
   if (proposal!.status !== "EM_PAUTA") {
@@ -102,7 +102,7 @@ export async function openVoting(formData: FormData): Promise<void> {
   }
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     "UPDATE proposals SET status = 'EM_VOTACAO', voting_opened_at = ?, updated_at = ? WHERE id = ? AND status = 'EM_PAUTA'",
     nowIso,
     nowIso,
@@ -119,11 +119,11 @@ export async function closeVoting(formData: FormData): Promise<void> {
   const user = await requireUser("/plenario");
   const proposalId = parsePositiveInt(formText(formData, "proposalId"));
   if (!proposalId) redirectWithError("/plenario", "Proposição inválida.");
-  const proposal = getProposal(proposalId!);
+  const proposal = await getProposal(proposalId!);
   if (!proposal) redirectWithError("/plenario", "Proposição não encontrada.");
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), plenarioFallback(proposal!.current_house));
 
-  if (!isHouseChair(user.id, proposal!.current_house)) {
+  if (!(await isHouseChair(user.id, proposal!.current_house))) {
     redirectWithError(redirectTo, "Somente o Presidente ou o Vice-Presidente da casa podem encerrar a votação.");
   }
   if (proposal!.status !== "EM_VOTACAO") {
@@ -133,7 +133,7 @@ export async function closeVoting(formData: FormData): Promise<void> {
   let message: string | null = null;
   let failure: string | null = null;
   try {
-    message = finalizeVoting(proposal!.id).message;
+    message = (await finalizeVoting(proposal!.id)).message;
   } catch (error) {
     failure = errorMessage(error);
   }

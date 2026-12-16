@@ -21,7 +21,7 @@ export async function updateAvatar(formData: FormData): Promise<void> {
   const intent = formText(formData, "intent");
 
   if (intent === "REMOVER") {
-    run("UPDATE users SET photo_url = NULL WHERE id = ?", user.id);
+    await run("UPDATE users SET photo_url = NULL WHERE id = ?", user.id);
     backToProfile({ sucesso: "Foto de perfil removida." });
   }
 
@@ -36,6 +36,6 @@ export async function updateAvatar(formData: FormData): Promise<void> {
     backToProfile({ erro: "Formato de imagem inválido. Use uma foto JPG, PNG ou WebP." });
   }
 
-  run("UPDATE users SET photo_url = ? WHERE id = ?", photoData, user.id);
+  await run("UPDATE users SET photo_url = ? WHERE id = ?", photoData, user.id);
   backToProfile({ sucesso: "Foto de perfil atualizada." });
 }

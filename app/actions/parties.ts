@@ -18,17 +18,17 @@ export async function requestMembership(formData: FormData): Promise<void> {
 
   if (user.role === "ADMIN") fail("Contas administrativas não se filiam a partidos.");
   if (!partyId) fail("Partido inválido.");
-  const party = getPartyById(partyId!);
+  const party = await getPartyById(partyId!);
   if (!party) fail("Partido não encontrado.");
   if (user.partyId === party!.id) fail(`Você já é filiado(a) ao ${party!.sigla}.`);
   if (message.length > 400) fail("A mensagem deve ter no máximo 400 caracteres.");
 
-  const pending = getPendingRequestForUser(user.id);
+  const pending = await getPendingRequestForUser(user.id);
   if (pending) {
     fail(`Você já tem uma solicitação pendente para o ${pending.target_party_sigla}. Cancele-a antes de pedir filiação a outro partido.`);
   }
 
-  run(
+  await run(
     "INSERT INTO membership_requests (user_id, party_id, message, status, created_at) VALUES (?, ?, ?, 'PENDENTE', ?)",
     user.id,
     party!.id,
@@ -49,7 +49,7 @@ export async function cancelMembershipRequest(formData: FormData): Promise<void>
   const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
   if (!requestId) redirectWithError(redirectTo, "Solicitação inválida.");
 
-  const request = get<{ id: number; user_id: number; status: string }>(
+  const request = await get<{ id: number; user_id: number; status: string }>(
     "SELECT id, user_id, status FROM membership_requests WHERE id = ?",
     requestId!,
   );
@@ -57,7 +57,7 @@ export async function cancelMembershipRequest(formData: FormData): Promise<void>
     redirectWithError(redirectTo, "Solicitação não encontrada ou já decidida.");
   }
 
-  run(
+  await run(
     "UPDATE membership_requests SET status = 'REJEITADA', decided_at = ?, decided_by = NULL WHERE id = ?",
     new Date().toISOString(),
     request!.id,
@@ -76,7 +76,7 @@ export async function decideMembership(formData: FormData): Promise<void> {
     redirectWithError(redirectTo, "Solicitação inválida.");
   }
 
-  const request = get<{
+  const request = await get<{
     id: number;
     user_id: number;
     party_id: number;
@@ -104,7 +104,7 @@ export async function decideMembership(formData: FormData): Promise<void> {
   const nowIso = new Date().toISOString();
 
   if (decision === "REJEITAR") {
-    run(
+    await run(
       "UPDATE membership_requests SET status = 'REJEITADA', decided_at = ?, decided_by = ? WHERE id = ?",
       nowIso,
       actor.id,
@@ -113,19 +113,19 @@ export async function decideMembership(formData: FormData): Promise<void> {
     redirectWithSuccess(redirectTo, `Solicitação de ${request!.user_name} rejeitada.`);
   }
 
-  transaction(() => {
+  await transaction(async () => {
     // If the applicant led or vice-led another party, that role is vacated when they switch parties.
-    run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", request!.user_id, request!.party_id);
-    run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", request!.user_id, request!.party_id);
-    run("UPDATE parties SET vice_leader_id = NULL WHERE id = ? AND vice_leader_id = ?", request!.party_id, request!.user_id);
-    run("UPDATE users SET party_id = ? WHERE id = ?", request!.party_id, request!.user_id);
-    run(
+    await run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", request!.user_id, request!.party_id);
+    await run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", request!.user_id, request!.party_id);
+    await run("UPDATE parties SET vice_leader_id = NULL WHERE id = ? AND vice_leader_id = ?", request!.party_id, request!.user_id);
+    await run("UPDATE users SET party_id = ? WHERE id = ?", request!.party_id, request!.user_id);
+    await run(
       "UPDATE membership_requests SET status = 'APROVADA', decided_at = ?, decided_by = ? WHERE id = ?",
       nowIso,
       actor.id,
       request!.id,
     );
-    run(
+    await run(
       "UPDATE membership_requests SET status = 'REJEITADA', decided_at = ?, decided_by = ? WHERE user_id = ? AND status = 'PENDENTE' AND id <> ?",
       nowIso,
       actor.id,
@@ -141,7 +141,7 @@ export async function updatePartyProfile(formData: FormData): Promise<void> {
   const user = await requireUser("/partidos");
   const partyId = parsePositiveInt(formText(formData, "partyId"));
   if (!partyId) redirectWithError("/partidos", "Partido inválido.");
-  const party = getPartyById(partyId!);
+  const party = await getPartyById(partyId!);
   if (!party) redirectWithError("/partidos", "Partido não encontrado.");
   const pagePath = `/partidos/${party!.slug}`;
 
@@ -167,7 +167,7 @@ export async function updatePartyProfile(formData: FormData): Promise<void> {
   let viceLeaderId: number | null = null;
   if (viceRaw) {
     const parsed = parsePositiveInt(viceRaw);
-    const vice = parsed ? getUserById(parsed) : undefined;
+    const vice = parsed ? await getUserById(parsed) : undefined;
     if (!vice || vice.role === "ADMIN" || vice.status !== "ATIVO" || vice.party_id !== party!.id) {
       redirectWithError(pagePath, "O vice-líder deve ser um parlamentar ativo filiado a este partido.");
     }
@@ -177,7 +177,7 @@ export async function updatePartyProfile(formData: FormData): Promise<void> {
     viceLeaderId = parsed!;
   }
 
-  run(
+  await run(
     "UPDATE parties SET ideology = ?, description = ?, color = ?, vice_leader_id = ? WHERE id = ?",
     ideology,
     description,

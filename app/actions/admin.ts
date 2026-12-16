@@ -10,12 +10,12 @@ import { redirectWithError, redirectWithSuccess } from "@/lib/notify";
 export async function approveUser(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const userId = parsePositiveInt(formText(formData, "userId"));
-  const target = userId ? getUserById(userId) : undefined;
+  const target = userId ? await getUserById(userId) : undefined;
   if (!target) redirectWithError("/admin", "Conta não encontrada.");
   if (target!.status !== "PENDENTE") redirectWithError("/admin", "Esta conta não está mais pendente.");
 
   const nowIso = new Date().toISOString();
-  run(
+  await run(
     `UPDATE users
      SET status = 'ATIVO', approved_at = ?, approved_by = ?, party_id = COALESCE(party_id, requested_party_id)
      WHERE id = ? AND status = 'PENDENTE'`,
@@ -30,11 +30,11 @@ export async function approveUser(formData: FormData): Promise<void> {
 export async function rejectUser(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const userId = parsePositiveInt(formText(formData, "userId"));
-  const target = userId ? getUserById(userId) : undefined;
+  const target = userId ? await getUserById(userId) : undefined;
   if (!target) redirectWithError("/admin", "Conta não encontrada.");
   if (target!.status !== "PENDENTE") redirectWithError("/admin", "Esta conta não está mais pendente.");
 
-  run(
+  await run(
     "UPDATE users SET status = 'REJEITADO', approved_by = ? WHERE id = ? AND status = 'PENDENTE'",
     admin.id,
     target!.id,
@@ -52,7 +52,7 @@ type PartyFields = {
   leaderId: number | null;
 };
 
-function readPartyFields(formData: FormData): { ok: true; data: PartyFields } | { ok: false; error: string } {
+async function readPartyFields(formData: FormData): Promise<{ ok: true; data: PartyFields } | { ok: false; error: string }> {
   const sigla = formText(formData, "sigla").toUpperCase().replace(/\s+/g, "");
   const name = formText(formData, "name");
   const numberRaw = formText(formData, "number");
@@ -85,7 +85,7 @@ function readPartyFields(formData: FormData): { ok: true; data: PartyFields } | 
   if (leaderRaw) {
     const parsed = parsePositiveInt(leaderRaw);
     if (!parsed) return { ok: false, error: "Líder inválido." };
-    const leader = getUserById(parsed);
+    const leader = await getUserById(parsed);
     if (!leader || leader.role === "ADMIN" || leader.status !== "ATIVO") {
       return { ok: false, error: "O líder deve ser um parlamentar com conta ativa." };
     }
@@ -97,26 +97,26 @@ function readPartyFields(formData: FormData): { ok: true; data: PartyFields } | 
 
 export async function createParty(formData: FormData): Promise<void> {
   await requireAdmin();
-  const parsed = readPartyFields(formData);
+  const parsed = await readPartyFields(formData);
   if (!parsed.ok) redirectWithError("/admin/partidos", parsed.error);
   const data = parsed.data;
 
-  const duplicateSigla = get<{ id: number }>("SELECT id FROM parties WHERE sigla = ?", data.sigla);
+  const duplicateSigla = await get<{ id: number }>("SELECT id FROM parties WHERE sigla = ?", data.sigla);
   if (duplicateSigla) redirectWithError("/admin/partidos", `Já existe um partido com a sigla ${data.sigla}.`);
-  const duplicateNumber = get<{ id: number }>("SELECT id FROM parties WHERE number = ?", data.number);
+  const duplicateNumber = await get<{ id: number }>("SELECT id FROM parties WHERE number = ?", data.number);
   if (duplicateNumber) redirectWithError("/admin/partidos", `O número ${data.number} já pertence a outro partido.`);
 
   const baseSlug = slugifySigla(data.sigla);
   let slug = baseSlug;
   let suffix = 1;
-  while (get<{ id: number }>("SELECT id FROM parties WHERE slug = ?", slug)) {
+  while (await get<{ id: number }>("SELECT id FROM parties WHERE slug = ?", slug)) {
     suffix += 1;
     slug = `${baseSlug}-${suffix}`;
   }
 
   const nowIso = new Date().toISOString();
-  const partyId = transaction(() => {
-    const result = run(
+  const partyId = await transaction(async () => {
+    const result = await run(
       "INSERT INTO parties (slug, sigla, name, number, color, ideology, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       slug,
       data.sigla,
@@ -130,10 +130,10 @@ export async function createParty(formData: FormData): Promise<void> {
     const id = result.lastInsertRowid;
     if (data.leaderId) {
       // A leader is automatically affiliated with the party they lead.
-      run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", data.leaderId, id);
-      run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", data.leaderId, id);
-      run("UPDATE users SET party_id = ? WHERE id = ?", id, data.leaderId);
-      run("UPDATE parties SET leader_id = ? WHERE id = ?", data.leaderId, id);
+      await run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", data.leaderId, id);
+      await run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", data.leaderId, id);
+      await run("UPDATE users SET party_id = ? WHERE id = ?", id, data.leaderId);
+      await run("UPDATE parties SET leader_id = ? WHERE id = ?", data.leaderId, id);
     }
     return id;
   });
@@ -146,28 +146,28 @@ export async function updateParty(formData: FormData): Promise<void> {
   await requireAdmin();
   const partyId = parsePositiveInt(formText(formData, "partyId"));
   if (!partyId) redirectWithError("/admin/partidos", "Partido inválido.");
-  const existing = get<{ id: number; slug: string }>("SELECT id, slug FROM parties WHERE id = ?", partyId!);
+  const existing = await get<{ id: number; slug: string }>("SELECT id, slug FROM parties WHERE id = ?", partyId!);
   if (!existing) redirectWithError("/admin/partidos", "Partido não encontrado.");
 
-  const parsed = readPartyFields(formData);
+  const parsed = await readPartyFields(formData);
   if (!parsed.ok) redirectWithError("/admin/partidos", parsed.error);
   const data = parsed.data;
 
-  const duplicateSigla = get<{ id: number }>(
+  const duplicateSigla = await get<{ id: number }>(
     "SELECT id FROM parties WHERE sigla = ? AND id <> ?",
     data.sigla,
     existing!.id,
   );
   if (duplicateSigla) redirectWithError("/admin/partidos", `Já existe um partido com a sigla ${data.sigla}.`);
-  const duplicateNumber = get<{ id: number }>(
+  const duplicateNumber = await get<{ id: number }>(
     "SELECT id FROM parties WHERE number = ? AND id <> ?",
     data.number,
     existing!.id,
   );
   if (duplicateNumber) redirectWithError("/admin/partidos", `O número ${data.number} já pertence a outro partido.`);
 
-  transaction(() => {
-    run(
+  await transaction(async () => {
+    await run(
       "UPDATE parties SET sigla = ?, name = ?, number = ?, color = ?, ideology = ?, description = ? WHERE id = ?",
       data.sigla,
       data.name,
@@ -179,16 +179,16 @@ export async function updateParty(formData: FormData): Promise<void> {
     );
 
     if (!data.leaderId) {
-      run("UPDATE parties SET leader_id = NULL WHERE id = ?", existing!.id);
+      await run("UPDATE parties SET leader_id = NULL WHERE id = ?", existing!.id);
       return;
     }
 
     // Changing the leader also moves them to this party and clears any previous leadership role.
-    run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", data.leaderId, existing!.id);
-    run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", data.leaderId, existing!.id);
-    run("UPDATE users SET party_id = ? WHERE id = ?", existing!.id, data.leaderId);
-    run("UPDATE parties SET vice_leader_id = NULL WHERE id = ? AND vice_leader_id = ?", existing!.id, data.leaderId);
-    run("UPDATE parties SET leader_id = ? WHERE id = ?", data.leaderId, existing!.id);
+    await run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", data.leaderId, existing!.id);
+    await run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", data.leaderId, existing!.id);
+    await run("UPDATE users SET party_id = ? WHERE id = ?", existing!.id, data.leaderId);
+    await run("UPDATE parties SET vice_leader_id = NULL WHERE id = ? AND vice_leader_id = ?", existing!.id, data.leaderId);
+    await run("UPDATE parties SET leader_id = ? WHERE id = ?", data.leaderId, existing!.id);
   });
 
   redirectWithSuccess("/admin/partidos", `Partido ${data.name} atualizado.`);
