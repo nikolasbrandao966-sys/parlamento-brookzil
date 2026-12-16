@@ -99,7 +99,7 @@ export default async function PartiesPage({ searchParams }: { searchParams: Sear
                 style={{ borderTopColor: party.color }}
               >
                 <div className="party-card-head">
-                  <PartySeal sigla={party.sigla} color={party.color} name={party.name} size="lg" />
+                  <PartySeal sigla={party.sigla} color={party.color} name={party.name} size="lg" photoUrl={party.photo_url} />
                   <div>
                     <strong>{party.name}</strong>
                     <span>
