@@ -8,6 +8,7 @@ import {
   updatePartyProfile,
 } from "@/app/actions/parties";
 import { Avatar, PartySeal, PartyTag, RoleTag } from "@/components/Badges";
+import { PartyPhotoForm } from "@/components/PartyPhotoForm";
 import { Icon } from "@/components/Icon";
 import { Flash } from "@/components/Notice";
 import { getCurrentUser } from "@/lib/auth";
@@ -88,7 +89,7 @@ export default async function PartyDetailPage({
             <span>{party.sigla}</span>
           </div>
           <div className="party-hero-row">
-            <PartySeal sigla={party.sigla} color={party.color} name={party.name} size="lg" />
+            <PartySeal sigla={party.sigla} color={party.color} name={party.name} size="lg" photoUrl={party.photo_url} />
             <div>
               <div className="proposal-banner-tags">
                 <span className="badge code-badge">
@@ -471,6 +472,16 @@ export default async function PartyDetailPage({
                         maxLength={900}
                         required
                         defaultValue={party.description}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Foto do partido</label>
+                      <PartyPhotoForm
+                        sigla={party.sigla}
+                        color={party.color}
+                        name={party.name}
+                        photoUrl={party.photo_url}
+                        hasExisting={Boolean(party.photo_url)}
                       />
                     </div>
                     <button type="submit" className="btn btn-primary btn-block">
