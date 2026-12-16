@@ -55,15 +55,29 @@ export default async function ElectionsPage({ searchParams }: { searchParams: Se
   const houseFilter: House | null = isHouse(casaRaw) ? casaRaw : null;
   const user = await getCurrentUser();
 
-  const elections = listElections(houseFilter);
+  const elections = await listElections(houseFilter);
   const openElections = elections.filter((election) => election.status === "ABERTA");
   const closedElections = elections.filter((election) => election.status === "ENCERRADA").slice(0, 6);
 
-  const createOptions = HOUSES.filter(
-    (house) =>
-      Boolean(user) &&
-      canManageElections(user!.role, user!.id, house) &&
-      !getOpenElectionForHouse(house),
+  const createOptions: House[] = [];
+  for (const house of HOUSES) {
+    if (
+      user &&
+      (await canManageElections(user.role, user.id, house)) &&
+      !(await getOpenElectionForHouse(house))
+    ) {
+      createOptions.push(house);
+    }
+  }
+
+  const openElectionData = await Promise.all(
+    openElections.map(async (election) => ({
+      election,
+      candidates: await listElectionCandidates(election.id),
+      voteRows: user ? await getElectionVotesForVoter(election.id, user.id) : [],
+      currentMesa: await getCurrentMesa(election.house),
+      canManage: Boolean(user && (await canManageElections(user.role, user.id, election.house))),
+    })),
   );
 
   const listPath = houseFilter ? `/eleicoes?casa=${houseFilter}` : "/eleicoes";
@@ -221,15 +235,9 @@ export default async function ElectionsPage({ searchParams }: { searchParams: Se
           </div>
         ) : (
           <div className="stack-lg">
-            {openElections.map((election) => {
-              const candidates = listElectionCandidates(election.id);
-              const voteRows = user ? getElectionVotesForVoter(election.id, user.id) : [];
+            {openElectionData.map(({ election, candidates, voteRows, currentMesa, canManage }) => {
               const votesByPosition = new Map<Position, number>(
                 voteRows.map((row) => [row.position, row.candidacy_id]),
-              );
-              const currentMesa = getCurrentMesa(election.house);
-              const canManage = Boolean(
-                user && canManageElections(user.role, user.id, election.house),
               );
               return (
                 <ElectionCard
@@ -546,9 +554,9 @@ function ElectionCard({
   );
 }
 
-function ClosedElectionCard({ election }: { election: ElectionRow }) {
-  const candidates = listElectionCandidates(election.id);
-  const winners = getElectionWinners(election.id);
+async function ClosedElectionCard({ election }: { election: ElectionRow }) {
+  const candidates = await listElectionCandidates(election.id);
+  const winners = await getElectionWinners(election.id);
   const winnerVotes = new Map<string, number>();
   for (const winner of winners) {
     const candidate = candidates.find(
