@@ -25,13 +25,13 @@ import type { MesaMemberRow } from "@/lib/legislative";
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  const stats = getHomeStats();
-  const featured = listOpenVoting(1)[0] ?? null;
-  const featuredTally = featured ? getTally(featured.id, featured.current_house, featured.type) : null;
+  const stats = await getHomeStats();
+  const featured = (await listOpenVoting(1))[0] ?? null;
+  const featuredTally = featured ? await getTally(featured.id, featured.current_house, featured.type) : null;
 
   const upcoming: Array<{ proposal: ProposalRow; house: House }> = [];
   for (const house of HOUSES) {
-    for (const proposal of listAgenda(house)) {
+    for (const proposal of await listAgenda(house)) {
       if (proposal.status === "EM_PAUTA") upcoming.push({ proposal, house });
     }
   }
@@ -42,11 +42,11 @@ export default async function HomePage() {
   });
   const nextSessions = upcoming.slice(0, 4);
 
-  const latest = listProposals({ limit: 6 });
-  const parties = listParties();
+  const latest = await listProposals({ limit: 6 });
+  const parties = await listParties();
 
   const mesas = new Map<House, MesaMemberRow[]>();
-  for (const house of HOUSES) mesas.set(house, getCurrentMesa(house));
+  for (const house of HOUSES) mesas.set(house, await getCurrentMesa(house));
 
   const memberCounts: Record<House, number> = {
     CAMARA: stats.deputies,
@@ -54,7 +54,7 @@ export default async function HomePage() {
     ASSEMBLEIA: stats.stateDeputies,
   };
 
-  const featuredParty = featured?.party_slug ? getPartyBySlug(featured.party_slug) : undefined;
+  const featuredParty = featured?.party_slug ? await getPartyBySlug(featured.party_slug) : undefined;
 
   return (
     <>
