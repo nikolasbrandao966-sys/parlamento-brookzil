@@ -95,11 +95,38 @@ async function readPartyFields(formData: FormData): Promise<{ ok: true; data: Pa
   return { ok: true, data: { sigla, name, number, color, ideology, description, leaderId } };
 }
 
+const MAX_PHOTO_DATA_LENGTH = 450_000;
+const PHOTO_DATA_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function resolvePartyPhoto(formData: FormData): string | null | undefined {
+  const intent = formText(formData, "intent");
+  if (intent === "REMOVER") return null;
+  const photoData = formText(formData, "photoData");
+  if (photoData) {
+    if (photoData.length > MAX_PHOTO_DATA_LENGTH) {
+      redirectWithError("/admin/partidos", "A imagem ficou muito grande. Escolha uma foto menor.");
+    }
+    if (!PHOTO_DATA_PATTERN.test(photoData)) {
+      redirectWithError("/admin/partidos", "Formato de imagem inválido. Use JPG, PNG ou WebP.");
+    }
+    return photoData;
+  }
+  const photoUrl = formText(formData, "photoUrl");
+  if (photoUrl) {
+    if (!/^https?:\/\//i.test(photoUrl)) {
+      redirectWithError("/admin/partidos", "Informe um link válido começando com http:// ou https://.");
+    }
+    return photoUrl;
+  }
+  return undefined;
+}
+
 export async function createParty(formData: FormData): Promise<void> {
   await requireAdmin();
   const parsed = await readPartyFields(formData);
   if (!parsed.ok) redirectWithError("/admin/partidos", parsed.error);
   const data = parsed.data;
+  const photo = resolvePartyPhoto(formData);
 
   const duplicateSigla = await get<{ id: number }>("SELECT id FROM parties WHERE sigla = ?", data.sigla);
   if (duplicateSigla) redirectWithError("/admin/partidos", `Já existe um partido com a sigla ${data.sigla}.`);
@@ -117,7 +144,7 @@ export async function createParty(formData: FormData): Promise<void> {
   const nowIso = new Date().toISOString();
   const partyId = await transaction(async () => {
     const row = await get<{ id: number }>(
-      "INSERT INTO parties (slug, sigla, name, number, color, ideology, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+      "INSERT INTO parties (slug, sigla, name, number, color, ideology, description, photo_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
       slug,
       data.sigla,
       data.name,
@@ -125,6 +152,7 @@ export async function createParty(formData: FormData): Promise<void> {
       data.color,
       data.ideology,
       data.description,
+      photo ?? null,
       nowIso,
     );
     const id = Number(row?.id ?? 0);
@@ -152,6 +180,7 @@ export async function updateParty(formData: FormData): Promise<void> {
   const parsed = await readPartyFields(formData);
   if (!parsed.ok) redirectWithError("/admin/partidos", parsed.error);
   const data = parsed.data;
+  const photo = resolvePartyPhoto(formData);
 
   const duplicateSigla = await get<{ id: number }>(
     "SELECT id FROM parties WHERE sigla = ? AND id <> ?",
@@ -167,16 +196,30 @@ export async function updateParty(formData: FormData): Promise<void> {
   if (duplicateNumber) redirectWithError("/admin/partidos", `O número ${data.number} já pertence a outro partido.`);
 
   await transaction(async () => {
-    await run(
-      "UPDATE parties SET sigla = ?, name = ?, number = ?, color = ?, ideology = ?, description = ? WHERE id = ?",
-      data.sigla,
-      data.name,
-      data.number,
-      data.color,
-      data.ideology,
-      data.description,
-      existing!.id,
-    );
+    if (photo === undefined) {
+      await run(
+        "UPDATE parties SET sigla = ?, name = ?, number = ?, color = ?, ideology = ?, description = ? WHERE id = ?",
+        data.sigla,
+        data.name,
+        data.number,
+        data.color,
+        data.ideology,
+        data.description,
+        existing!.id,
+      );
+    } else {
+      await run(
+        "UPDATE parties SET sigla = ?, name = ?, number = ?, color = ?, ideology = ?, description = ?, photo_url = ? WHERE id = ?",
+        data.sigla,
+        data.name,
+        data.number,
+        data.color,
+        data.ideology,
+        data.description,
+        photo,
+        existing!.id,
+      );
+    }
 
     if (!data.leaderId) {
       await run("UPDATE parties SET leader_id = NULL WHERE id = ?", existing!.id);

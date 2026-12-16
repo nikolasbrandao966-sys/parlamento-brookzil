@@ -137,6 +137,32 @@ export async function decideMembership(formData: FormData): Promise<void> {
   redirectWithSuccess(redirectTo, `${request!.user_name} agora é filiado(a) ao ${request!.party_sigla}.`);
 }
 
+const MAX_PARTY_PHOTO_DATA_LENGTH = 450_000;
+const PARTY_PHOTO_DATA_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function resolvePartyProfilePhoto(formData: FormData, pagePath: string): string | null | undefined {
+  const intent = formText(formData, "intent");
+  if (intent === "REMOVER") return null;
+  const photoData = formText(formData, "photoData");
+  if (photoData) {
+    if (photoData.length > MAX_PARTY_PHOTO_DATA_LENGTH) {
+      redirectWithError(pagePath, "A imagem ficou muito grande. Escolha uma foto menor.");
+    }
+    if (!PARTY_PHOTO_DATA_PATTERN.test(photoData)) {
+      redirectWithError(pagePath, "Formato de imagem inválido. Use JPG, PNG ou WebP.");
+    }
+    return photoData;
+  }
+  const photoUrl = formText(formData, "photoUrl");
+  if (photoUrl) {
+    if (!/^https?:\/\//i.test(photoUrl)) {
+      redirectWithError(pagePath, "Informe um link válido começando com http:// ou https://.");
+    }
+    return photoUrl;
+  }
+  return undefined;
+}
+
 export async function updatePartyProfile(formData: FormData): Promise<void> {
   const user = await requireUser("/partidos");
   const partyId = parsePositiveInt(formText(formData, "partyId"));
@@ -153,6 +179,7 @@ export async function updatePartyProfile(formData: FormData): Promise<void> {
   const description = formText(formData, "description");
   const color = formText(formData, "color").toLowerCase();
   const viceRaw = formText(formData, "viceLeaderId");
+  const photo = resolvePartyProfilePhoto(formData, pagePath);
 
   if (ideology.length < 2 || ideology.length > 90) {
     redirectWithError(pagePath, "A ideologia deve ter de 2 a 90 caracteres.");
@@ -177,14 +204,26 @@ export async function updatePartyProfile(formData: FormData): Promise<void> {
     viceLeaderId = parsed!;
   }
 
-  await run(
-    "UPDATE parties SET ideology = ?, description = ?, color = ?, vice_leader_id = ? WHERE id = ?",
-    ideology,
-    description,
-    color,
-    viceLeaderId,
-    party!.id,
-  );
+  if (photo === undefined) {
+    await run(
+      "UPDATE parties SET ideology = ?, description = ?, color = ?, vice_leader_id = ? WHERE id = ?",
+      ideology,
+      description,
+      color,
+      viceLeaderId,
+      party!.id,
+    );
+  } else {
+    await run(
+      "UPDATE parties SET ideology = ?, description = ?, color = ?, vice_leader_id = ?, photo_url = ? WHERE id = ?",
+      ideology,
+      description,
+      color,
+      viceLeaderId,
+      photo,
+      party!.id,
+    );
+  }
 
   redirectWithSuccess(pagePath, "Perfil do partido atualizado.");
 }
