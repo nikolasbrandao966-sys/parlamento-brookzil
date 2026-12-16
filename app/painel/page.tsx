@@ -50,26 +50,26 @@ export default async function PainelPage({ searchParams }: { searchParams: Searc
   const sp = await searchParams;
 
   const isAdmin = user.role === "ADMIN";
-  const me = getUserById(user.id);
-  const party = user.partyId ? getPartyById(user.partyId) : undefined;
-  const allParties = listParties();
+  const me = await getUserById(user.id);
+  const party = user.partyId ? await getPartyById(user.partyId) : undefined;
+  const allParties = await listParties();
   const ledParties = allParties.filter((item) => item.leader_id === user.id);
   const viceLedParties = allParties.filter((item) => item.vice_leader_id === user.id);
-  const leaderRequests = listPendingMembershipRequests().filter(
+  const leaderRequests = (await listPendingMembershipRequests()).filter(
     (request) => request.target_party_leader_id === user.id,
   );
-  const myPending = isAdmin ? undefined : getPendingRequestForUser(user.id);
-  const chairedHouses = getChairedHouses(user.id);
+  const myPending = isAdmin ? undefined : await getPendingRequestForUser(user.id);
+  const chairedHouses = await getChairedHouses(user.id);
 
-  const myProposals = isAdmin ? [] : listProposalsByAuthor(user.id, 30);
-  const myVotes = isAdmin ? [] : getUserVotes(user.id, 8);
+  const myProposals = isAdmin ? [] : await listProposalsByAuthor(user.id, 30);
+  const myVotes = isAdmin ? [] : await getUserVotes(user.id, 8);
   const draftCount = myProposals.filter((proposal) => proposal.status === "RASCUNHO").length;
   const recentProposals = myProposals.slice(0, 8);
 
-  const homeStats = getHomeStats();
-  const pendingAccounts = isAdmin ? listPendingUsers() : [];
+  const homeStats = await getHomeStats();
+  const pendingAccounts = isAdmin ? await listPendingUsers() : [];
   const openElectionsCount = isAdmin
-    ? listElections().filter((election) => election.status === "ABERTA").length
+    ? (await listElections()).filter((election) => election.status === "ABERTA").length
     : 0;
 
   const house = ROLE_INFO[user.role].house;

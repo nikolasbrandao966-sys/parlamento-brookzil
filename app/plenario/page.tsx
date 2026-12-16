@@ -69,23 +69,23 @@ export default async function PlenarioPage({ searchParams }: { searchParams: Sea
   const houseInfo = HOUSE_INFO[house];
 
   const user = await getCurrentUser();
-  const mesa = getCurrentMesa(house);
+  const mesa = await getCurrentMesa(house);
   const mesaByPosition = new Map<Position, MesaMemberRow>(mesa.map((member) => [member.position, member]));
   const officers = POSITIONS.map((position) => ({
     position,
     member: mesaByPosition.get(position) ?? null,
   }));
 
-  const agenda = listAgenda(house);
+  const agenda = await listAgenda(house);
   const agendaTallies = new Map<number, Tally>();
   for (const proposal of agenda) {
     if (proposal.status === "EM_VOTACAO") {
-      agendaTallies.set(proposal.id, getTally(proposal.id, proposal.current_house, proposal.type));
+      agendaTallies.set(proposal.id, await getTally(proposal.id, proposal.current_house, proposal.type));
     }
   }
 
-  const awaiting = listAwaitingAgenda(house);
-  const userIsChair = user ? isHouseChair(user.id, house) : false;
+  const awaiting = await listAwaitingAgenda(house);
+  const userIsChair = user ? await isHouseChair(user.id, house) : false;
   const redirectTo = `/plenario?casa=${house}`;
   const pendingPautaCount = awaiting.length;
 
