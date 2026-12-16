@@ -252,39 +252,9 @@ export const UF_NAMES: Record<string, string> = {
 export const DEMO_ACCOUNTS = [
   {
     label: "Administrador",
-    description: "Aprova contas e organiza partidos e eleições",
+    description: "Nikolas · aprova contas, organiza partidos e eleições",
     email: "admin@brookzil.gov",
     password: "Admin@2026",
-  },
-  {
-    label: "Presidente da Câmara",
-    description: "Ricardo Almeida · UB-SP · pauta e abre votações",
-    email: "ricardo.almeida@brookzil.gov",
-    password: "demo1234",
-  },
-  {
-    label: "Deputada Federal",
-    description: "Helena Duarte · MP-RJ · líder partidária e candidata",
-    email: "helena.duarte@brookzil.gov",
-    password: "demo1234",
-  },
-  {
-    label: "Presidente do Senado",
-    description: "Bruno Tavares · AL-RJ · pauta e abre votações",
-    email: "bruno.tavares@brookzil.gov",
-    password: "demo1234",
-  },
-  {
-    label: "Deputada Estadual",
-    description: "Larissa Campos · UB-SP · preside a Assembleia",
-    email: "larissa.campos@brookzil.gov",
-    password: "demo1234",
-  },
-  {
-    label: "Conta pendente",
-    description: "João Pedro Martins · aguardando aprovação do admin",
-    email: "joao.martins@brookzil.gov",
-    password: "demo1234",
   },
 ] as const;
 
