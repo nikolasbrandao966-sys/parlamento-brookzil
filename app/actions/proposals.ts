@@ -237,4 +237,3 @@ export async function castVote(formData: FormData): Promise<void> {
 
   redirectWithSuccess(redirectTo, `Voto "${VOTE_INFO[choice].label}" registrado. Você pode alterar seu voto enquanto a votação estiver aberta.`);
 }
-
