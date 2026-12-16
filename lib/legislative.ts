@@ -56,8 +56,8 @@ export type Tally = {
   missing: MemberRow[];
 };
 
-export function getHouseMembers(house: House): MemberRow[] {
-  return all<MemberRow>(
+export async function getHouseMembers(house: House): Promise<MemberRow[]> {
+  return await all<MemberRow>(
     `SELECT u.id, u.name, u.role, u.state, u.bio, u.photo_url, u.party_id,
             p.sigla AS party_sigla, p.color AS party_color, p.slug AS party_slug
      FROM users u
@@ -69,10 +69,10 @@ export function getHouseMembers(house: House): MemberRow[] {
 }
 
 /** Counts the votes of the current round in a house and checks quorum and approval rules. */
-export function getTally(proposalId: number, house: House, type: ProposalType): Tally {
-  const members = getHouseMembers(house);
+export async function getTally(proposalId: number, house: House, type: ProposalType): Promise<Tally> {
+  const members = await getHouseMembers(house);
   const memberIds = new Set(members.map((member) => member.id));
-  const rawVotes = all<VoteRow>(
+  const rawVotes = await all<VoteRow>(
     `SELECT v.user_id, v.choice, v.updated_at, u.name, u.state, u.photo_url,
             p.sigla AS party_sigla, p.color AS party_color
      FROM votes v
@@ -140,8 +140,8 @@ export type MesaMemberRow = {
   election_id?: number | null;
 };
 
-export function getCurrentMesa(house: House): MesaMemberRow[] {
-  return all<MesaMemberRow>(
+export async function getCurrentMesa(house: House): Promise<MesaMemberRow[]> {
+  return await all<MesaMemberRow>(
     `SELECT m.position, m.user_id, m.started_at, m.election_id,
             u.name, u.role, u.state, u.photo_url, p.sigla AS party_sigla, p.color AS party_color
      FROM mesa_membros m
@@ -157,8 +157,8 @@ export function getCurrentMesa(house: House): MesaMemberRow[] {
   );
 }
 
-export function getMesaByElection(electionId: number): MesaMemberRow[] {
-  return all<MesaMemberRow>(
+export async function getMesaByElection(electionId: number): Promise<MesaMemberRow[]> {
+  return await all<MesaMemberRow>(
     `SELECT m.position, m.user_id, m.started_at, m.ended_at, m.election_id,
             u.name, u.role, u.state, u.photo_url, p.sigla AS party_sigla, p.color AS party_color
      FROM mesa_membros m
@@ -174,8 +174,8 @@ export function getMesaByElection(electionId: number): MesaMemberRow[] {
   );
 }
 
-export function isHouseChair(userId: number, house: House): boolean {
-  const row = get<{ ok: number }>(
+export async function isHouseChair(userId: number, house: House): Promise<boolean> {
+  const row = await get<{ ok: number }>(
     `SELECT 1 AS ok FROM mesa_membros
      WHERE house = ? AND user_id = ? AND active = 1 AND position IN ('PRESIDENTE', 'VICE_PRESIDENTE')
      LIMIT 1`,
@@ -185,8 +185,8 @@ export function isHouseChair(userId: number, house: House): boolean {
   return Boolean(row);
 }
 
-export function getChairedHouses(userId: number): House[] {
-  const rows = all<{ house: House }>(
+export async function getChairedHouses(userId: number): Promise<House[]> {
+  const rows = await all<{ house: House }>(
     `SELECT DISTINCT house FROM mesa_membros
      WHERE user_id = ? AND active = 1 AND position IN ('PRESIDENTE', 'VICE_PRESIDENTE')
      ORDER BY CASE house WHEN 'CAMARA' THEN 1 WHEN 'SENADO' THEN 2 ELSE 3 END`,
@@ -195,8 +195,8 @@ export function getChairedHouses(userId: number): House[] {
   return rows.map((row) => row.house);
 }
 
-export function canManageElections(role: Role, userId: number, house: House): boolean {
-  return role === "ADMIN" || isHouseChair(userId, house);
+export async function canManageElections(role: Role, userId: number, house: House): Promise<boolean> {
+  return role === "ADMIN" || (await isHouseChair(userId, house));
 }
 
 export function isEligibleVoter(role: Role, house: House): boolean {
@@ -227,7 +227,7 @@ export type FinalizeResult = {
   proposal: ProposalCore;
   tally: Tally;
   nextHouse: House | null;
-  finalStatus: "REJEITADO" | "APROVADO" | "PROMULGADA" | null;
+  finalStatus: "REJEITADO" | "APROVADA" | "PROMULGADA" | null;
   message: string;
 };
 
@@ -236,9 +236,9 @@ export type FinalizeResult = {
  * rejection ends the matter; approval in the origin federal house sends it to revision;
  * approval in the revising house (or in the Assembly) concludes it.
  */
-export function finalizeVoting(proposalId: number): FinalizeResult {
-  return transaction(() => {
-    const proposal = get<ProposalCore>(
+export async function finalizeVoting(proposalId: number): Promise<FinalizeResult> {
+  return await transaction(async () => {
+    const proposal = await get<ProposalCore>(
       "SELECT id, type, number, year, title, status, origin_house, current_house, author_id FROM proposals WHERE id = ?",
       proposalId,
     );
@@ -247,7 +247,7 @@ export function finalizeVoting(proposalId: number): FinalizeResult {
       throw new Error("Esta proposição não está em votação.");
     }
 
-    const tally = getTally(proposal.id, proposal.current_house, proposal.type);
+    const tally = await getTally(proposal.id, proposal.current_house, proposal.type);
     const now = new Date().toISOString();
     const label = `${proposal.type} ${proposal.number}/${proposal.year}`;
     const houseName = HOUSE_INFO[proposal.current_house].shortName;
@@ -259,7 +259,7 @@ export function finalizeVoting(proposalId: number): FinalizeResult {
         : proposal.type === "PEC"
           ? `Não alcançou ${tally.requiredYes} votos SIM.`
           : "Teve mais votos NÃO do que SIM.";
-      run(
+      await run(
         "UPDATE proposals SET status = 'REJEITADO', voting_closed_at = ?, updated_at = ? WHERE id = ?",
         now,
         now,
@@ -281,7 +281,7 @@ export function finalizeVoting(proposalId: number): FinalizeResult {
 
     if (needsRevision) {
       const nextHouse: House = proposal.origin_house === "CAMARA" ? "SENADO" : "CAMARA";
-      run(
+      await run(
         "UPDATE proposals SET status = 'PROTOCOLADO', current_house = ?, pauta_at = NULL, pauta_order = NULL, voting_closed_at = ?, updated_at = ? WHERE id = ?",
         nextHouse,
         now,
@@ -299,7 +299,7 @@ export function finalizeVoting(proposalId: number): FinalizeResult {
     }
 
     const finalStatus = proposal.type === "PEC" ? "PROMULGADA" : "APROVADO";
-    run(
+    await run(
       "UPDATE proposals SET status = ?, pauta_at = NULL, pauta_order = NULL, voting_closed_at = ?, updated_at = ? WHERE id = ?",
       finalStatus,
       now,
