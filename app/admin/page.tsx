@@ -27,10 +27,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   await requireAdmin();
   const sp = await searchParams;
 
-  const pendingUsers = listPendingUsers();
-  const activeUsers = listActiveParliamentarianUsers();
-  const parties = listParties();
-  const pendingMemberships = listPendingMembershipRequests();
+  const pendingUsers = await listPendingUsers();
+  const activeUsers = await listActiveParliamentarianUsers();
+  const parties = await listParties();
+  const pendingMemberships = await listPendingMembershipRequests();
 
   const deputies = activeUsers.filter((user) => user.role === "DEPUTADO_FEDERAL").length;
   const senators = activeUsers.filter((user) => user.role === "SENADOR").length;

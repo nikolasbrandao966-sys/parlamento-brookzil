@@ -34,9 +34,9 @@ export default async function AdminPartiesPage({ searchParams }: { searchParams:
   await requireAdmin();
   const sp = await searchParams;
 
-  const parties = listParties();
-  const parliamentarians = listActiveParliamentarians();
-  const pendingRequests = listPendingMembershipRequests();
+  const parties = await listParties();
+  const parliamentarians = await listActiveParliamentarians();
+  const pendingRequests = await listPendingMembershipRequests();
   const redirectTo = "/admin/partidos";
 
   return (
@@ -295,7 +295,7 @@ export default async function AdminPartiesPage({ searchParams }: { searchParams:
           ) : (
             <div className="stack-md">
               {parties.map((party) => {
-                const freshParty = getPartyById(party.id) ?? party;
+                const freshParty = party;
                 return (
                   <article
                     key={party.id}
