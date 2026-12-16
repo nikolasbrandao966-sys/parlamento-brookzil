@@ -267,4 +267,3 @@ export async function closeElection(formData: FormData): Promise<void> {
   if (failure) redirectWithError(redirectTo, failure);
   redirectWithSuccess(redirectTo, message ?? "Eleição encerrada.");
 }
-
