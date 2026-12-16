@@ -165,7 +165,19 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
 
 const SCHEMA_POSTGRES = SCHEMA_SQLITE
   .replace(/INTEGER PRIMARY KEY AUTOINCREMENT/g, "SERIAL PRIMARY KEY")
-  .replace(/UNIQUE COLLATE NOCASE/g, "UNIQUE");
+  .replace(/party_id INTEGER REFERENCES parties\(id\) ON DELETE SET NULL/g, "party_id INTEGER")
+  .replace(/requested_party_id INTEGER REFERENCES parties\(id\) ON DELETE SET NULL/g, "requested_party_id INTEGER")
+  .replace(/UNIQUE COLLATE NOCASE/g, "UNIQUE")
+  + `
+DO $$ BEGIN
+  ALTER TABLE users ADD CONSTRAINT users_party_id_fk FOREIGN KEY (party_id) REFERENCES parties(id) ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  ALTER TABLE users ADD CONSTRAINT users_requested_party_id_fk FOREIGN KEY (requested_party_id) REFERENCES parties(id) ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+`;
 
 const neonUrl =
   process.env.DATABASE_URL ||
@@ -302,19 +314,15 @@ export async function run(sql: string, ...params: DbValue[]): Promise<DbRunResul
   await ensureInit();
   if (useNeon) {
     const tx = txStorage.getStore();
-    let text = convertPlaceholders(sql);
-    const isInsert = /^\s*INSERT\s+INTO/i.test(text);
-    if (isInsert && !/RETURNING/i.test(text)) {
-      text = `${text} RETURNING id`;
-    }
+    const text = convertPlaceholders(sql);
     let result: any;
     if (tx) {
       result = await tx.query(text, params as any[]);
     } else {
       const p = getPool();
-      result = await p.query(text, params as any[]);
+      result = await tx ? tx.query(text, params as any[]) : p.query(text, params as any[]);
     }
-    const row = Array.isArray(result.rows) ? result.rows[0] : undefined;
+    const row = Array.isArray(result.rows) && result.rows.length > 0 ? result.rows[0] : undefined;
     return {
       changes: Number(result.rowCount ?? 0),
       lastInsertRowid: Number(row?.id ?? 0),
