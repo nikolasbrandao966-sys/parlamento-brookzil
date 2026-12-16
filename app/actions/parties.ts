@@ -1,0 +1,190 @@
+"use server";
+
+import { get, run, transaction } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { getPartyById, getPendingRequestForUser, getUserById } from "@/lib/data";
+import { formText } from "@/lib/forms";
+import { isHexColor, parsePositiveInt, safeRedirectPath } from "@/lib/format";
+import { redirectWithError, redirectWithSuccess } from "@/lib/notify";
+
+export async function requestMembership(formData: FormData): Promise<void> {
+  const user = await requireUser("/partidos");
+  const partyId = parsePositiveInt(formText(formData, "partyId"));
+  const message = formText(formData, "message");
+  const fallback = "/partidos";
+  const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
+
+  const fail = (text: string): never => redirectWithError(redirectTo, text);
+
+  if (user.role === "ADMIN") fail("Contas administrativas não se filiam a partidos.");
+  if (!partyId) fail("Partido inválido.");
+  const party = getPartyById(partyId!);
+  if (!party) fail("Partido não encontrado.");
+  if (user.partyId === party!.id) fail(`Você já é filiado(a) ao ${party!.sigla}.`);
+  if (message.length > 400) fail("A mensagem deve ter no máximo 400 caracteres.");
+
+  const pending = getPendingRequestForUser(user.id);
+  if (pending) {
+    fail(`Você já tem uma solicitação pendente para o ${pending.target_party_sigla}. Cancele-a antes de pedir filiação a outro partido.`);
+  }
+
+  run(
+    "INSERT INTO membership_requests (user_id, party_id, message, status, created_at) VALUES (?, ?, ?, 'PENDENTE', ?)",
+    user.id,
+    party!.id,
+    message,
+    new Date().toISOString(),
+  );
+
+  redirectWithSuccess(
+    `/partidos/${party!.slug}`,
+    `Solicitação de filiação ao ${party!.sigla} enviada. Aguarde a decisão do líder do partido.`,
+  );
+}
+
+export async function cancelMembershipRequest(formData: FormData): Promise<void> {
+  const user = await requireUser("/partidos");
+  const requestId = parsePositiveInt(formText(formData, "requestId"));
+  const fallback = "/painel";
+  const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
+  if (!requestId) redirectWithError(redirectTo, "Solicitação inválida.");
+
+  const request = get<{ id: number; user_id: number; status: string }>(
+    "SELECT id, user_id, status FROM membership_requests WHERE id = ?",
+    requestId!,
+  );
+  if (!request || request.user_id !== user.id || request.status !== "PENDENTE") {
+    redirectWithError(redirectTo, "Solicitação não encontrada ou já decidida.");
+  }
+
+  run(
+    "UPDATE membership_requests SET status = 'REJEITADA', decided_at = ?, decided_by = NULL WHERE id = ?",
+    new Date().toISOString(),
+    request!.id,
+  );
+  redirectWithSuccess(redirectTo, "Solicitação de filiação cancelada.");
+}
+
+export async function decideMembership(formData: FormData): Promise<void> {
+  const actor = await requireUser("/painel");
+  const requestId = parsePositiveInt(formText(formData, "requestId"));
+  const decision = formText(formData, "decision");
+  const fallback = "/painel";
+  const redirectTo = safeRedirectPath(formData.get("redirectTo"), fallback);
+
+  if (!requestId || (decision !== "APROVAR" && decision !== "REJEITAR")) {
+    redirectWithError(redirectTo, "Solicitação inválida.");
+  }
+
+  const request = get<{
+    id: number;
+    user_id: number;
+    party_id: number;
+    status: string;
+    user_name: string;
+    party_slug: string;
+    party_sigla: string;
+    party_leader_id: number | null;
+  }>(
+    `SELECT mr.id, mr.user_id, mr.party_id, mr.status, u.name AS user_name,
+            p.slug AS party_slug, p.sigla AS party_sigla, p.leader_id AS party_leader_id
+     FROM membership_requests mr
+     JOIN users u ON u.id = mr.user_id
+     JOIN parties p ON p.id = mr.party_id
+     WHERE mr.id = ?`,
+    requestId!,
+  );
+
+  if (!request) redirectWithError(redirectTo, "Solicitação não encontrada.");
+  if (request!.status !== "PENDENTE") redirectWithError(redirectTo, "Esta solicitação já foi decidida.");
+  if (actor.role !== "ADMIN" && request!.party_leader_id !== actor.id) {
+    redirectWithError(redirectTo, "Somente o líder do partido ou o administrador podem decidir esta solicitação.");
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (decision === "REJEITAR") {
+    run(
+      "UPDATE membership_requests SET status = 'REJEITADA', decided_at = ?, decided_by = ? WHERE id = ?",
+      nowIso,
+      actor.id,
+      request!.id,
+    );
+    redirectWithSuccess(redirectTo, `Solicitação de ${request!.user_name} rejeitada.`);
+  }
+
+  transaction(() => {
+    // If the applicant led or vice-led another party, that role is vacated when they switch parties.
+    run("UPDATE parties SET leader_id = NULL WHERE leader_id = ? AND id <> ?", request!.user_id, request!.party_id);
+    run("UPDATE parties SET vice_leader_id = NULL WHERE vice_leader_id = ? AND id <> ?", request!.user_id, request!.party_id);
+    run("UPDATE parties SET vice_leader_id = NULL WHERE id = ? AND vice_leader_id = ?", request!.party_id, request!.user_id);
+    run("UPDATE users SET party_id = ? WHERE id = ?", request!.party_id, request!.user_id);
+    run(
+      "UPDATE membership_requests SET status = 'APROVADA', decided_at = ?, decided_by = ? WHERE id = ?",
+      nowIso,
+      actor.id,
+      request!.id,
+    );
+    run(
+      "UPDATE membership_requests SET status = 'REJEITADA', decided_at = ?, decided_by = ? WHERE user_id = ? AND status = 'PENDENTE' AND id <> ?",
+      nowIso,
+      actor.id,
+      request!.user_id,
+      request!.id,
+    );
+  });
+
+  redirectWithSuccess(redirectTo, `${request!.user_name} agora é filiado(a) ao ${request!.party_sigla}.`);
+}
+
+export async function updatePartyProfile(formData: FormData): Promise<void> {
+  const user = await requireUser("/partidos");
+  const partyId = parsePositiveInt(formText(formData, "partyId"));
+  if (!partyId) redirectWithError("/partidos", "Partido inválido.");
+  const party = getPartyById(partyId!);
+  if (!party) redirectWithError("/partidos", "Partido não encontrado.");
+  const pagePath = `/partidos/${party!.slug}`;
+
+  if (user.role !== "ADMIN" && party!.leader_id !== user.id) {
+    redirectWithError(pagePath, "Somente o líder do partido ou o administrador podem editar este perfil.");
+  }
+
+  const ideology = formText(formData, "ideology");
+  const description = formText(formData, "description");
+  const color = formText(formData, "color").toLowerCase();
+  const viceRaw = formText(formData, "viceLeaderId");
+
+  if (ideology.length < 2 || ideology.length > 90) {
+    redirectWithError(pagePath, "A ideologia deve ter de 2 a 90 caracteres.");
+  }
+  if (description.length < 10 || description.length > 900) {
+    redirectWithError(pagePath, "A descrição deve ter de 10 a 900 caracteres.");
+  }
+  if (!isHexColor(color)) {
+    redirectWithError(pagePath, "Informe uma cor válida no formato hexadecimal.");
+  }
+
+  let viceLeaderId: number | null = null;
+  if (viceRaw) {
+    const parsed = parsePositiveInt(viceRaw);
+    const vice = parsed ? getUserById(parsed) : undefined;
+    if (!vice || vice.role === "ADMIN" || vice.status !== "ATIVO" || vice.party_id !== party!.id) {
+      redirectWithError(pagePath, "O vice-líder deve ser um parlamentar ativo filiado a este partido.");
+    }
+    if (parsed === party!.leader_id) {
+      redirectWithError(pagePath, "O líder e o vice-líder não podem ser a mesma pessoa.");
+    }
+    viceLeaderId = parsed!;
+  }
+
+  run(
+    "UPDATE parties SET ideology = ?, description = ?, color = ?, vice_leader_id = ? WHERE id = ?",
+    ideology,
+    description,
+    color,
+    viceLeaderId,
+    party!.id,
+  );
+
+  redirectWithSuccess(pagePath, "Perfil do partido atualizado.");
+}
