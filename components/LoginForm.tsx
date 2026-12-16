@@ -10,7 +10,7 @@ export function LoginForm({ initialEmail = "", next = "/painel" }: { initialEmai
   const [password, setPassword] = useState("");
 
   return (
-    <div className="auth-wrap auth-wrap--single">
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 520px)", justifyContent: "center" }}>
       <section className="card auth-card">
         <span className="eyebrow">Acesso parlamentar</span>
         <h1 className="auth-title">Entre no Parlamento</h1>
