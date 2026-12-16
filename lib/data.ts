@@ -65,7 +65,7 @@ export type ProposalFilters = {
   limit?: number;
 };
 
-export function listProposals(filters: ProposalFilters = {}): ProposalRow[] {
+export async function listProposals(filters: ProposalFilters = {}): Promise<ProposalRow[]> {
   const where: string[] = ["pr.status <> 'RASCUNHO'"];
   const params: DbValue[] = [];
   if (filters.house) {
@@ -86,27 +86,27 @@ export function listProposals(filters: ProposalFilters = {}): ProposalRow[] {
     params.push(term, term, term, term);
   }
   const limit = Math.min(Math.max(filters.limit ?? 60, 1), 200);
-  return all<ProposalRow>(
+  return await all<ProposalRow>(
     `${PROPOSAL_SELECT} WHERE ${where.join(" AND ")} ORDER BY pr.created_at DESC, pr.id DESC LIMIT ?`,
     ...params,
     limit,
   );
 }
 
-export function listProposalsByAuthor(authorId: number, limit = 50): ProposalRow[] {
-  return all<ProposalRow>(
+export async function listProposalsByAuthor(authorId: number, limit = 50): Promise<ProposalRow[]> {
+  return await all<ProposalRow>(
     `${PROPOSAL_SELECT} WHERE pr.author_id = ? ORDER BY pr.updated_at DESC, pr.id DESC LIMIT ?`,
     authorId,
     limit,
   );
 }
 
-export function getProposal(id: number): ProposalRow | undefined {
-  return get<ProposalRow>(`${PROPOSAL_SELECT} WHERE pr.id = ?`, id);
+export async function getProposal(id: number): Promise<ProposalRow | undefined> {
+  return await get<ProposalRow>(`${PROPOSAL_SELECT} WHERE pr.id = ?`, id);
 }
 
-export function listAgenda(house: House): ProposalRow[] {
-  return all<ProposalRow>(
+export async function listAgenda(house: House): Promise<ProposalRow[]> {
+  return await all<ProposalRow>(
     `${PROPOSAL_SELECT}
      WHERE pr.current_house = ? AND pr.status IN ('EM_PAUTA', 'EM_VOTACAO')
      ORDER BY CASE pr.status WHEN 'EM_VOTACAO' THEN 0 ELSE 1 END,
@@ -117,8 +117,8 @@ export function listAgenda(house: House): ProposalRow[] {
   );
 }
 
-export function listAwaitingAgenda(house: House): ProposalRow[] {
-  return all<ProposalRow>(
+export async function listAwaitingAgenda(house: House): Promise<ProposalRow[]> {
+  return await all<ProposalRow>(
     `${PROPOSAL_SELECT}
      WHERE pr.current_house = ? AND pr.status = 'PROTOCOLADO'
      ORDER BY pr.updated_at ASC, pr.id ASC`,
@@ -126,8 +126,8 @@ export function listAwaitingAgenda(house: House): ProposalRow[] {
   );
 }
 
-export function listOpenVoting(limit = 10): ProposalRow[] {
-  return all<ProposalRow>(
+export async function listOpenVoting(limit = 10): Promise<ProposalRow[]> {
+  return await all<ProposalRow>(
     `${PROPOSAL_SELECT}
      WHERE pr.status = 'EM_VOTACAO'
      ORDER BY COALESCE(pr.voting_opened_at, pr.updated_at) ASC, pr.id ASC
@@ -136,16 +136,16 @@ export function listOpenVoting(limit = 10): ProposalRow[] {
   );
 }
 
-export function listProposalsByParty(partyId: number, limit = 6): ProposalRow[] {
-  return all<ProposalRow>(
+export async function listProposalsByParty(partyId: number, limit = 6): Promise<ProposalRow[]> {
+  return await all<ProposalRow>(
     `${PROPOSAL_SELECT} WHERE pr.status <> 'RASCUNHO' AND u.party_id = ? ORDER BY pr.created_at DESC, pr.id DESC LIMIT ?`,
     partyId,
     limit,
   );
 }
 
-export function countProposalsByStatus(status: ProposalStatus): number {
-  const row = get<{ total: number }>("SELECT COUNT(*) AS total FROM proposals WHERE status = ?", status);
+export async function countProposalsByStatus(status: ProposalStatus): Promise<number> {
+  const row = await get<{ total: number }>("SELECT COUNT(*) AS total FROM proposals WHERE status = ?", status);
   return row?.total ?? 0;
 }
 
@@ -195,20 +195,20 @@ const PARTY_SELECT = `
   LEFT JOIN users vl ON vl.id = p.vice_leader_id
 `;
 
-export function listParties(): PartyRow[] {
-  return all<PartyRow>(`${PARTY_SELECT} ORDER BY p.name COLLATE NOCASE ASC`);
+export async function listParties(): Promise<PartyRow[]> {
+  return await all<PartyRow>(`${PARTY_SELECT} ORDER BY p.name COLLATE NOCASE ASC`);
 }
 
-export function getPartyBySlug(slug: string): PartyRow | undefined {
-  return get<PartyRow>(`${PARTY_SELECT} WHERE p.slug = ?`, slug);
+export async function getPartyBySlug(slug: string): Promise<PartyRow | undefined> {
+  return await get<PartyRow>(`${PARTY_SELECT} WHERE p.slug = ?`, slug);
 }
 
-export function getPartyById(id: number): PartyRow | undefined {
-  return get<PartyRow>(`${PARTY_SELECT} WHERE p.id = ?`, id);
+export async function getPartyById(id: number): Promise<PartyRow | undefined> {
+  return await get<PartyRow>(`${PARTY_SELECT} WHERE p.id = ?`, id);
 }
 
-export function getPartyMembers(partyId: number): MemberRow[] {
-  return all<MemberRow>(
+export async function getPartyMembers(partyId: number): Promise<MemberRow[]> {
+  return await all<MemberRow>(
     `SELECT u.id, u.name, u.role, u.state, u.bio, u.photo_url, u.party_id,
             p.sigla AS party_sigla, p.color AS party_color, p.slug AS party_slug
      FROM users u
@@ -233,8 +233,8 @@ export type ParliamentarianOption = {
   leads_party_sigla: string | null;
 };
 
-export function listActiveParliamentarians(): ParliamentarianOption[] {
-  return all<ParliamentarianOption>(
+export async function listActiveParliamentarians(): Promise<ParliamentarianOption[]> {
+  return await all<ParliamentarianOption>(
     `SELECT u.id, u.name, u.role, u.state, u.party_id,
             p.sigla AS party_sigla, p.name AS party_name, p.color AS party_color,
             lp.id AS leads_party_id, lp.sigla AS leads_party_sigla
@@ -267,8 +267,8 @@ export type MembershipRequestRow = {
   target_party_leader_id: number | null;
 };
 
-export function listPendingMembershipRequests(partyId?: number): MembershipRequestRow[] {
-  const rows = all<MembershipRequestRow>(
+export async function listPendingMembershipRequests(partyId?: number): Promise<MembershipRequestRow[]> {
+  const rows = await all<MembershipRequestRow>(
     `SELECT mr.id, mr.user_id, mr.party_id, mr.message, mr.status, mr.created_at,
             u.name AS user_name, u.role AS user_role, u.state AS user_state,
             u.photo_url AS user_photo_url,
@@ -297,8 +297,8 @@ export type UserPendingRequest = {
   target_party_color: string;
 };
 
-export function getPendingRequestForUser(userId: number): UserPendingRequest | undefined {
-  return get<UserPendingRequest>(
+export async function getPendingRequestForUser(userId: number): Promise<UserPendingRequest | undefined> {
+  return await get<UserPendingRequest>(
     `SELECT mr.id, mr.party_id, mr.message, mr.created_at,
             tp.slug AS target_party_slug, tp.sigla AS target_party_sigla,
             tp.name AS target_party_name, tp.color AS target_party_color
@@ -354,14 +354,14 @@ export type ElectionVoteRow = {
   created_at: string;
 };
 
-export function listElections(house?: House | null): ElectionRow[] {
+export async function listElections(house?: House | null): Promise<ElectionRow[]> {
   const params: DbValue[] = [];
   let where = "";
   if (house) {
     where = "WHERE e.house = ?";
     params.push(house);
   }
-  return all<ElectionRow>(
+  return await all<ElectionRow>(
     `SELECT e.id, e.house, e.title, e.description, e.status, e.created_by, e.created_at, e.closes_at, e.closed_at,
             u.name AS creator_name
      FROM elections e
@@ -373,8 +373,8 @@ export function listElections(house?: House | null): ElectionRow[] {
   );
 }
 
-export function getElectionById(id: number): ElectionRow | undefined {
-  return get<ElectionRow>(
+export async function getElectionById(id: number): Promise<ElectionRow | undefined> {
+  return await get<ElectionRow>(
     `SELECT e.id, e.house, e.title, e.description, e.status, e.created_by, e.created_at, e.closes_at, e.closed_at,
             u.name AS creator_name
      FROM elections e
@@ -384,8 +384,8 @@ export function getElectionById(id: number): ElectionRow | undefined {
   );
 }
 
-export function getOpenElectionForHouse(house: House): ElectionRow | undefined {
-  return get<ElectionRow>(
+export async function getOpenElectionForHouse(house: House): Promise<ElectionRow | undefined> {
+  return await get<ElectionRow>(
     `SELECT e.id, e.house, e.title, e.description, e.status, e.created_by, e.created_at, e.closes_at, e.closed_at,
             u.name AS creator_name
      FROM elections e
@@ -396,8 +396,8 @@ export function getOpenElectionForHouse(house: House): ElectionRow | undefined {
   );
 }
 
-export function listOpenElections(): ElectionRow[] {
-  return all<ElectionRow>(
+export async function listOpenElections(): Promise<ElectionRow[]> {
+  return await all<ElectionRow>(
     `SELECT e.id, e.house, e.title, e.description, e.status, e.created_by, e.created_at, e.closes_at, e.closed_at,
             u.name AS creator_name
      FROM elections e
@@ -407,8 +407,8 @@ export function listOpenElections(): ElectionRow[] {
   );
 }
 
-export function listElectionCandidates(electionId: number): CandidateRow[] {
-  return all<CandidateRow>(
+export async function listElectionCandidates(electionId: number): Promise<CandidateRow[]> {
+  return await all<CandidateRow>(
     `SELECT c.id, c.election_id, c.user_id, c.position, c.slogan, c.created_at,
             u.name, u.role, u.state, u.photo_url,
             p.sigla AS party_sigla, p.name AS party_name, p.color AS party_color, p.slug AS party_slug,
@@ -427,20 +427,21 @@ export function listElectionCandidates(electionId: number): CandidateRow[] {
   );
 }
 
-export function getElectionVotesForVoter(electionId: number, voterId: number): ElectionVoteRow[] {
-  return all<ElectionVoteRow>(
+export async function getElectionVotesForVoter(electionId: number, voterId: number): Promise<ElectionVoteRow[]> {
+  return await all<ElectionVoteRow>(
     "SELECT id, election_id, position, voter_id, candidacy_id, created_at FROM election_votes WHERE election_id = ? AND voter_id = ?",
     electionId,
     voterId,
   );
 }
 
-export function getCandidacyByUser(electionId: number, userId: number): CandidateRow | undefined {
-  return listElectionCandidates(electionId).find((candidate) => candidate.user_id === userId);
+export async function getCandidacyByUser(electionId: number, userId: number): Promise<CandidateRow | undefined> {
+  const candidates = await listElectionCandidates(electionId);
+  return candidates.find((candidate) => candidate.user_id === userId);
 }
 
-export function getElectionWinners(electionId: number): MesaMemberRow[] {
-  return all<MesaMemberRow>(
+export async function getElectionWinners(electionId: number): Promise<MesaMemberRow[]> {
+  return await all<MesaMemberRow>(
     `SELECT m.position, m.user_id, m.started_at, m.ended_at, m.election_id,
             u.name, u.role, u.state, u.photo_url, p.sigla AS party_sigla, p.color AS party_color
      FROM mesa_membros m
@@ -492,14 +493,14 @@ const USER_LIST_SELECT = `
   LEFT JOIN parties req ON req.id = u.requested_party_id
 `;
 
-export function listPendingUsers(): UserListRow[] {
-  return all<UserListRow>(
+export async function listPendingUsers(): Promise<UserListRow[]> {
+  return await all<UserListRow>(
     `${USER_LIST_SELECT} WHERE u.status = 'PENDENTE' ORDER BY u.created_at ASC, u.id ASC`,
   );
 }
 
-export function listActiveParliamentarianUsers(): UserListRow[] {
-  return all<UserListRow>(
+export async function listActiveParliamentarianUsers(): Promise<UserListRow[]> {
+  return await all<UserListRow>(
     `${USER_LIST_SELECT}
      WHERE u.status = 'ATIVO' AND u.role <> 'ADMIN'
      ORDER BY CASE u.role WHEN 'DEPUTADO_FEDERAL' THEN 1 WHEN 'SENADOR' THEN 2 ELSE 3 END,
@@ -507,11 +508,11 @@ export function listActiveParliamentarianUsers(): UserListRow[] {
   );
 }
 
-export function getUserById(id: number): UserListRow | undefined {
-  return get<UserListRow>(`${USER_LIST_SELECT} WHERE u.id = ?`, id);
+export async function getUserById(id: number): Promise<UserListRow | undefined> {
+  return await get<UserListRow>(`${USER_LIST_SELECT} WHERE u.id = ?`, id);
 }
 
-export function getUserVotes(userId: number, limit = 8): Array<{
+export async function getUserVotes(userId: number, limit = 8): Promise<Array<{
   proposal_id: number;
   choice: VoteChoice;
   updated_at: string;
@@ -521,8 +522,8 @@ export function getUserVotes(userId: number, limit = 8): Array<{
   year: number;
   title: string;
   status: ProposalStatus;
-}> {
-  return all(
+}>> {
+  return await all(
     `SELECT v.proposal_id, v.choice, v.updated_at, v.house, pr.type, pr.number, pr.year, pr.title, pr.status
      FROM votes v
      JOIN proposals pr ON pr.id = v.proposal_id
@@ -545,20 +546,20 @@ export type HomeStats = {
   openElections: number;
 };
 
-export function getHomeStats(): HomeStats {
-  const count = (sql: string): number => get<{ total: number }>(sql)?.total ?? 0;
-  const deputies = count("SELECT COUNT(*) AS total FROM users WHERE role = 'DEPUTADO_FEDERAL' AND status = 'ATIVO'");
-  const senators = count("SELECT COUNT(*) AS total FROM users WHERE role = 'SENADOR' AND status = 'ATIVO'");
-  const stateDeputies = count("SELECT COUNT(*) AS total FROM users WHERE role = 'DEPUTADO_ESTADUAL' AND status = 'ATIVO'");
+export async function getHomeStats(): Promise<HomeStats> {
+  const count = async (sql: string): Promise<number> => (await get<{ total: number }>(sql))?.total ?? 0;
+  const deputies = await count("SELECT COUNT(*) AS total FROM users WHERE role = 'DEPUTADO_FEDERAL' AND status = 'ATIVO'");
+  const senators = await count("SELECT COUNT(*) AS total FROM users WHERE role = 'SENADOR' AND status = 'ATIVO'");
+  const stateDeputies = await count("SELECT COUNT(*) AS total FROM users WHERE role = 'DEPUTADO_ESTADUAL' AND status = 'ATIVO'");
   return {
     deputies,
     senators,
     stateDeputies,
     activeParliamentarians: deputies + senators + stateDeputies,
-    parties: count("SELECT COUNT(*) AS total FROM parties"),
-    proposals: count("SELECT COUNT(*) AS total FROM proposals WHERE status <> 'RASCUNHO'"),
-    openVotes: count("SELECT COUNT(*) AS total FROM proposals WHERE status = 'EM_VOTACAO'"),
-    openElections: count("SELECT COUNT(*) AS total FROM elections WHERE status = 'ABERTA'"),
+    parties: await count("SELECT COUNT(*) AS total FROM parties"),
+    proposals: await count("SELECT COUNT(*) AS total FROM proposals WHERE status <> 'RASCUNHO'"),
+    openVotes: await count("SELECT COUNT(*) AS total FROM proposals WHERE status = 'EM_VOTACAO'"),
+    openElections: await count("SELECT COUNT(*) AS total FROM elections WHERE status = 'ABERTA'"),
   };
 }
 
