@@ -35,7 +35,7 @@ function first(value: string | string[] | undefined): string | undefined {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const party = getPartyBySlug(slug);
+  const party = await getPartyBySlug(slug);
   return { title: party ? `${party.name} (${party.sigla})` : "Partido" };
 }
 
@@ -47,15 +47,15 @@ export default async function PartyDetailPage({
   searchParams: SearchParams;
 }) {
   const { slug } = await params;
-  const party = getPartyBySlug(slug);
+  const party = await getPartyBySlug(slug);
   if (!party) notFound();
 
   const sp = await searchParams;
   const user = await getCurrentUser();
-  const members = getPartyMembers(party.id);
-  const pendingRequests = listPendingMembershipRequests(party.id);
-  const userPending = user ? getPendingRequestForUser(user.id) : undefined;
-  const proposals = listProposalsByParty(party.id, 6);
+  const members = await getPartyMembers(party.id);
+  const pendingRequests = await listPendingMembershipRequests(party.id);
+  const userPending = user ? await getPendingRequestForUser(user.id) : undefined;
+  const proposals = await listProposalsByParty(party.id, 6);
 
   const isLeader = Boolean(user && user.id === party.leader_id);
   const canManage = Boolean(user && (isLeader || user.role === "ADMIN"));

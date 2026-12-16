@@ -18,7 +18,7 @@ function first(value: string | string[] | undefined): string | undefined {
 export default async function PartiesPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const user = await getCurrentUser();
-  const parties = listParties();
+  const parties = await listParties();
   const totalMembers = parties.reduce((sum, party) => sum + party.member_count, 0);
   const totalProposals = parties.reduce((sum, party) => sum + party.proposal_count, 0);
 
