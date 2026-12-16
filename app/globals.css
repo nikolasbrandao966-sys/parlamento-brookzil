@@ -1,3 +1,4 @@
+/* globals.css - import order matters */
 @import "./globals-1.css";
 @import "./globals-2.css";
 @import "./globals-3.css";
