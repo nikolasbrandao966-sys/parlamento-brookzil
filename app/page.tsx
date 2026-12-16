@@ -210,6 +210,7 @@ export default async function HomePage() {
                   color={featured.party_color}
                   name={featured.party_name}
                   size="md"
+                  photoUrl={featuredParty?.photo_url ?? null}
                 />
                 <div>
                   <strong>{featured.author_name}</strong>
@@ -486,7 +487,7 @@ export default async function HomePage() {
               style={{ borderTopColor: party.color }}
             >
               <div className="party-card-head">
-                <PartySeal sigla={party.sigla} color={party.color} name={party.name} size="lg" />
+                <PartySeal sigla={party.sigla} color={party.color} name={party.name} size="lg" photoUrl={party.photo_url} />
                 <div>
                   <strong>{party.name}</strong>
                   <span>
