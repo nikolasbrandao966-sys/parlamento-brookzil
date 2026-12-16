@@ -77,12 +77,26 @@ export function PartySeal({
   color,
   name,
   size = "md",
+  photoUrl,
 }: {
   sigla: string | null;
   color?: string | null;
   name?: string | null;
   size?: "sm" | "md" | "lg";
+  photoUrl?: string | null;
 }) {
+  const fontSize = sigla && sigla.length > 6 ? (size === "lg" ? "0.7rem" : "0.58rem") : undefined;
+  if (photoUrl) {
+    return (
+      <span
+        className={`party-seal party-seal-${size} party-seal-photo`}
+        style={{ backgroundColor: color || "#1f6b4a" }}
+        title={name ?? sigla ?? ""}
+      >
+        <img src={photoUrl} alt={name ?? sigla ?? ""} draggable={false} />
+      </span>
+    );
+  }
   if (!sigla) {
     return (
       <span className={`party-seal party-seal-${size}`} style={{ backgroundColor: "#8a918c" }} title="Sem partido">
@@ -93,7 +107,7 @@ export function PartySeal({
   return (
     <span
       className={`party-seal party-seal-${size}`}
-      style={{ backgroundColor: color || "#1f6b4a" }}
+      style={{ backgroundColor: color || "#1f6b4a", fontSize }}
       title={name ?? sigla}
     >
       {sigla}
